@@ -19,8 +19,10 @@ Dịch vụ backend chia sẻ ghi chú/mã nguồn có thời hạn, xây dựng
 │   ├── authorization.js   # checkSnippetOwner, requireAdmin
 │   └── validateSnippet.js
 ├── routes/
+│   ├── authRoutes.js      # /api/auth
 │   ├── snippetRoutes.js   # /api/snippets
 │   └── maintenanceRoutes.js # /api/maintenance
+├── public/                # Giao diện web (HTML, CSS, JS)
 └── utils/
     ├── paths.js
     └── fileHelpers.js
@@ -33,7 +35,9 @@ npm install
 npm start
 ```
 
-Server mặc định chạy tại `http://localhost:3000`.
+Server mặc định chạy tại `http://localhost:3000`:
+- Giao diện web: `http://localhost:3000/`
+- Thông tin API JSON: `http://localhost:3000/api`
 
 ## Xác thực
 
@@ -47,10 +51,14 @@ Gửi header `x-api-key` với một key trong `data/users.json`:
 
 ## API
 
+### Auth - `/api/auth`
+
+- `GET /api/auth/me` *(requireAuth)*: kiểm tra `x-api-key` và trả thông tin người dùng hiện tại (`id`, `username`, `role`).
+
 ### Snippets - `/api/snippets`
 
 - `POST /api/snippets` *(requireAuth, validateSnippet)*: tạo snippet mới, ghi nội dung vào `storage/<id>.txt`, lưu metadata vào `data/snippets.json`.
-- `GET /api/snippets`: lấy danh sách snippet công khai còn hiệu lực.
+- `GET /api/snippets`: lấy danh sách snippet công khai còn hiệu lực. Hỗ trợ `?mine=true` *(cần đăng nhập)* để xem tất cả snippet của user hiện tại, hoặc `?all=true` *(admin)* để xem toàn bộ snippet kèm `inactiveReason`.
 - `GET /api/snippets/:id` *(optionalAuth)*: xem snippet. Snippet private yêu cầu xác thực; owner/admin mới được xem. Nếu hết hạn hoặc vượt `maxViews` trả `410`; hợp lệ thì tăng `views` và trả nội dung từ `storage/<id>.txt`.
 - `PUT /api/snippets/:id` *(requireAuth, checkSnippetOwner, validateSnippet)*: chỉ tác giả hoặc admin được cập nhật title/config/content.
 - `DELETE /api/snippets/:id` *(requireAuth, checkSnippetOwner)*: xóa metadata và xóa file `storage/<id>.txt` bằng `fs.unlink`.

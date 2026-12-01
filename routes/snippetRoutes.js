@@ -65,10 +65,38 @@ router.post("/", requireAuth, validateSnippet, async (req, res, next) => {
   }
 });
 
-router.get("/", async (req, res, next) => {
+router.get("/", optionalAuth, async (req, res, next) => {
   try {
     const snippets = await readJson(SNIPPETS_FILE, []);
     const now = Date.now();
+
+    if (req.query.all === "true") {
+      if (!req.currentUser) {
+        return res.status(401).json({ message: "Missing or invalid x-api-key." });
+      }
+      if (req.currentUser.role !== "admin") {
+        return res.status(403).json({ message: "Admin access required." });
+      }
+      const data = snippets.map((snippet) => ({
+        ...toPublicSnippet(snippet),
+        inactiveReason: getInactiveReason(snippet, now),
+      }));
+      return res.json({ data, total: data.length });
+    }
+
+    if (req.query.mine === "true") {
+      if (!req.currentUser) {
+        return res.status(401).json({ message: "Authentication required to view your snippets." });
+      }
+      const data = snippets
+        .filter((snippet) => snippet.author === req.currentUser.username)
+        .map((snippet) => ({
+          ...toPublicSnippet(snippet),
+          inactiveReason: getInactiveReason(snippet, now),
+        }));
+      return res.json({ data, total: data.length });
+    }
+
     const data = snippets
       .filter((snippet) => !snippet.isPrivate && !isInactive(snippet, now))
       .map(toPublicSnippet);

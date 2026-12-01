@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SecureSnippet — Mini Pastebin</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <a href="/" class="brand" id="brand-home">
+          <span class="brand-mark" aria-hidden="true">{ }</span>
+          <span class="brand-text">
+            <strong>SecureSnippet</strong>
+            <small>Mini Pastebin API</small>
+          </span>
+        </a>
+
+        <form class="id-search-form" id="open-by-id-form" autocomplete="off">
+          <label class="sr-only" for="open-id-input">Mở snippet theo ID</label>
+          <input
+            type="text"
+            id="open-id-input"
+            class="input input-sm"
+            placeholder="Mở theo ID (vd: snip001, snip002...)"
+          />
+          <button type="submit" class="btn btn-secondary btn-sm">Mở ID</button>
+        </form>
+
+        <div class="topbar-actions">
+          <button type="button" class="user-chip" id="open-auth-btn" title="Đổi tài khoản / API Key">
+            <span class="user-dot" id="user-dot"></span>
+            <span id="user-status-label">Khách</span>
+            <span class="badge badge-role hidden" id="user-role-badge"></span>
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" id="new-snippet-btn">
+            + Tạo Snippet
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container main-content">
+      <section class="toolbar">
+        <nav class="tabs" role="tablist" aria-label="Chế độ xem">
+          <button type="button" class="tab active" data-tab="public" role="tab" aria-selected="true">
+            Công khai
+          </button>
+          <button type="button" class="tab hidden" data-tab="mine" id="tab-mine" role="tab" aria-selected="false">
+            Của tôi
+          </button>
+          <button type="button" class="tab hidden" data-tab="all" id="tab-all" role="tab" aria-selected="false">
+            Tất cả
+          </button>
+          <button type="button" class="tab hidden" data-tab="maintenance" id="tab-maintenance" role="tab" aria-selected="false">
+            Bảo trì
+          </button>
+        </nav>
+
+        <div class="toolbar-controls" id="list-controls">
+          <label class="sr-only" for="filter-input">Lọc snippet</label>
+          <input
+            type="search"
+            id="filter-input"
+            class="input input-sm"
+            placeholder="Lọc theo tiêu đề, tác giả, ID..."
+          />
+          <button type="button" class="btn btn-secondary btn-sm" id="refresh-btn">
+            Làm mới
+          </button>
+        </div>
+      </section>
+
+      <section id="snippets-section">
+        <div class="list-summary" id="list-summary"></div>
+        <div class="snippets-grid" id="snippets-grid"></div>
+        <div class="empty-state hidden" id="snippets-empty">
+          <p class="empty-title" id="empty-title">Không có snippet nào.</p>
+          <p class="empty-desc" id="empty-desc">Hãy tạo snippet mới hoặc đổi bộ lọc để xem thêm.</p>
+        </div>
+      </section>
+
+      <section id="maintenance-section" class="hidden">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Thống kê hệ thống</h2>
+              <p class="muted">Tổng quan trạng thái các snippet hiện có trong kho lưu trữ.</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="refresh-stats-btn">
+              Cập nhật thống kê
+            </button>
+          </div>
+          <div class="stats-grid" id="stats-grid">
+            <div class="stat-card">
+              <span class="stat-label">Tổng số</span>
+              <strong class="stat-value" id="stat-total">—</strong>
+            </div>
+            <div class="stat-card stat-active">
+              <span class="stat-label">Đang hoạt động</span>
+              <strong class="stat-value" id="stat-active">—</strong>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Công khai</span>
+              <strong class="stat-value" id="stat-public">—</strong>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Riêng tư</span>
+              <strong class="stat-value" id="stat-private">—</strong>
+            </div>
+            <div class="stat-card stat-warn">
+              <span class="stat-label">Hết hạn / Vượt giới hạn</span>
+              <strong class="stat-value" id="stat-expired">—</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Dọn dẹp snippet không còn hiệu lực</h2>
+              <p class="muted">
+                Quét và xóa vĩnh viễn các snippet đã quá <code>expiresAt</code> hoặc đạt <code>maxViews</code>, đồng thời ghi báo cáo vào <code>logs/cleanup.log</code>.
+              </p>
+            </div>
+            <button type="button" class="btn btn-danger" id="run-cleanup-btn">
+              Chạy Cleanup ngay
+            </button>
+          </div>
+          <div id="cleanup-report-container" class="cleanup-report hidden"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: Xác thực API Key -->
+  <div class="modal-backdrop hidden" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2 id="auth-modal-title">Xác thực API Key</h2>
+        <button type="button" class="btn-icon" data-close-modal="auth-modal" aria-label="Đóng">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Chọn nhanh một tài khoản mẫu hoặc nhập <code>x-api-key</code> của bạn:</p>
+
+        <div class="quick-accounts">
+          <button type="button" class="btn btn-secondary quick-account-btn" data-key="">
+            Khách (Đăng xuất)
+          </button>
+          <button type="button" class="btn btn-secondary quick-account-btn" data-key="alice-key-456">
+            Alice <span class="badge badge-muted">user</span>
+          </button>
+          <button type="button" class="btn btn-secondary quick-account-btn" data-key="bob-key-789">
+            Bob <span class="badge badge-muted">user</span>
+          </button>
+          <button type="button" class="btn btn-secondary quick-account-btn" data-key="admin-key-123">
+            Admin <span class="badge badge-accent">admin</span>
+          </button>
+        </div>
+
+        <form id="custom-auth-form" class="stack-form">
+          <div class="field">
+            <label for="custom-api-key-input">Hoặc nhập API Key tùy chỉnh</label>
+            <input
+              type="password"
+              id="custom-api-key-input"
+              class="input"
+              placeholder="Ví dụ: alice-key-456"
+              autocomplete="off"
+            />
+          </div>
+          <div class="alert alert-error hidden" id="auth-error"></div>
+          <div class="modal-footer-actions">
+            <button type="button" class="btn btn-ghost" data-close-modal="auth-modal">Đóng</button>
+            <button type="submit" class="btn btn-primary">Xác nhận Key</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Chi tiết Snippet -->
+  <div class="modal-backdrop hidden" id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div class="detail-heading">
+          <h2 id="detail-title">Chi tiết Snippet</h2>
+          <div class="detail-badges" id="detail-badges"></div>
+        </div>
+        <button type="button" class="btn-icon" data-close-modal="detail-modal" aria-label="Đóng">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="detail-loading" class="loading-box hidden">Đang tải snippet...</div>
+
+        <div id="detail-error" class="detail-error-box hidden">
+          <div class="alert alert-error" id="detail-error-msg"></div>
+          <div class="detail-error-actions hidden" id="detail-error-auth-action">
+            <button type="button" class="btn btn-primary btn-sm" id="detail-login-btn">Đăng nhập ngay</button>
+          </div>
+        </div>
+
+        <div id="detail-content-wrap" class="hidden">
+          <div class="detail-meta-grid" id="detail-meta-grid"></div>
+
+          <div class="views-progress-wrap hidden" id="detail-views-progress-wrap">
+            <div class="views-progress-labels">
+              <span>Lượt xem</span>
+              <span id="detail-views-text"></span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="detail-views-bar"></div>
+            </div>
+          </div>
+
+          <div class="code-viewer-header">
+            <span class="muted">Nội dung</span>
+            <div class="code-viewer-actions">
+              <button type="button" class="btn btn-secondary btn-xs" id="copy-id-btn">Copy ID</button>
+              <button type="button" class="btn btn-secondary btn-xs" id="copy-content-btn">Copy nội dung</button>
+            </div>
+          </div>
+          <pre class="code-viewer"><code id="detail-code"></code></pre>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <div class="modal-footer-left" id="detail-owner-actions">
+          <button type="button" class="btn btn-secondary btn-sm hidden" id="edit-snippet-btn">Chỉnh sửa</button>
+          <button type="button" class="btn btn-danger btn-sm hidden" id="delete-snippet-btn">Xóa</button>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="detail-modal">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Tạo / Chỉnh sửa Snippet -->
+  <div class="modal-backdrop hidden" id="form-modal" role="dialog" aria-modal="true" aria-labelledby="form-modal-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2 id="form-modal-title">Tạo Snippet mới</h2>
+        <button type="button" class="btn-icon" data-close-modal="form-modal" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="snippet-form" novalidate>
+        <div class="modal-body stack-form">
+          <div class="field">
+            <label for="snippet-title-input">Tiêu đề <span class="req">*</span></label>
+            <input
+              type="text"
+              id="snippet-title-input"
+              class="input"
+              placeholder="Ví dụ: Quick Sort Python"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <div class="field-label-row">
+              <label for="snippet-content-input">Nội dung <span class="req">*</span></label>
+              <span class="byte-counter" id="content-byte-counter">0 / 10,240 bytes (10KB)</span>
+            </div>
+            <textarea
+              id="snippet-content-input"
+              class="input textarea-mono"
+              rows="10"
+              placeholder="Dán mã nguồn hoặc ghi chú của bạn..."
+              required
+            ></textarea>
+          </div>
+
+          <div class="form-row-2">
+            <div class="field">
+              <label for="snippet-maxviews-input">Giới hạn lượt xem (maxViews)</label>
+              <input
+                type="number"
+                id="snippet-maxviews-input"
+                class="input"
+                min="0"
+                step="1"
+                placeholder="Để trống = không giới hạn"
+              />
+            </div>
+
+            <div class="field">
+              <label for="snippet-expires-input">Thời điểm hết hạn (expiresAt)</label>
+              <input
+                type="datetime-local"
+                id="snippet-expires-input"
+                class="input"
+              />
+              <div class="preset-row">
+                <button type="button" class="btn btn-ghost btn-xs preset-btn" data-hours="1">+1 giờ</button>
+                <button type="button" class="btn btn-ghost btn-xs preset-btn" data-hours="24">+24 giờ</button>
+                <button type="button" class="btn btn-ghost btn-xs preset-btn" data-hours="168">+7 ngày</button>
+                <button type="button" class="btn btn-ghost btn-xs preset-btn" data-hours="">Không giới hạn</button>
+              </div>
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="snippet-private-input" />
+            <span>Đặt làm snippet <strong>riêng tư (Private)</strong> — chỉ tác giả và admin xem được</span>
+          </label>
+
+          <div class="alert alert-error hidden" id="form-error"></div>
+        </div>
+        <div class="modal-footer">
+          <div class="modal-footer-left"></div>
+          <div class="modal-footer-actions">
+            <button type="button" class="btn btn-ghost" data-close-modal="form-modal">Hủy</button>
+            <button type="submit" class="btn btn-primary" id="form-submit-btn">Lưu Snippet</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

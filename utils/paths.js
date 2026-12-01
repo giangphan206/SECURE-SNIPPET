@@ -5,6 +5,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export const ROOT_DIR = path.resolve(__dirname, "..");
+export const PUBLIC_DIR = path.join(ROOT_DIR, "public");
 export const DATA_DIR = path.join(ROOT_DIR, "data");
 export const STORAGE_DIR = path.join(ROOT_DIR, "storage");
 export const LOGS_DIR = path.join(ROOT_DIR, "logs");
